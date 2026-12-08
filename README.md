@@ -140,6 +140,55 @@ python -m epic_sim.migrate.load_terminology             # optional; needs the on
 
 Or let the container do all of this: `docker compose up -d` (Quickstart above).
 
+### Build charts from DSM-5 project profiles
+
+From the `park_synthetic_hospital` directory on a Linux GPU host, [install vLLM](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/)
+with Qwen3.5 support and pass a JSON array of seed patients to the profile-based
+ETL stage. The JSONL export loads `Qwen/Qwen3.5-27B` once in BF16 and rewrites visit
+notes in batches with thinking disabled, using the same model as Poulett.
+
+```bash
+python -m etl.stages.s08_sud_profiles --profiles ../seed_patients.json --jsonl ../patients.qwen.jsonl
+```
+
+By default, the exporter uses all visible CUDA GPUs, 75% of memory per GPU,
+an 8,192-token context and up to 1,024
+generated tokens per visit. Override these with `VLLM_TENSOR_PARALLEL_SIZE`,
+`VLLM_GPU_MEMORY_UTILIZATION`, `VLLM_MAX_MODEL_LEN`, and `VLLM_MAX_TOKENS`.
+To select a different model, pass `--model vllm:<model-id-or-path>`. Use `--model template` for a run
+without vLLM.
+
+The export preserves seed order and writes a row for every seed, including seeds
+that share a `synthetic_id`. History contains one dated note per visit, using that
+visit's criterion statuses. The annual criteria and target label stay out of the
+model prompt. The annual `Yes` count supplies the synthetic
+label (`none` for 0–1, `mild` for 2–3, `moderate` for 4–5, and `severe` for 6+).
+`target_text` contains the same label as compact JSON. With the default index date,
+visits appear at 09:00 on their scheduled dates in 2026 and the target timestamp is
+January 1, 2027 at midnight. With a custom index date, the target stays at month 13.
+
+To build a Park SQLite chart database from a split exported by the DSM-5 project's
+`synthesize_profiles.py`, use `--db`:
+
+```powershell
+python -m etl.stages.s08_sud_profiles --profiles ../sud_dsm5_synthetic_clinical_note/NSDUH-2021_2024-DS0001-bndl-data-tsv_v1/synthetic_output/train.json --db data/sud_train.db
+```
+
+Repeat with `val.json` or `test.json` and a distinct output path to preserve the
+source splits. Both modes require a new output path. SQLite uses templates, runs
+with Python's standard library, and requires unique seed IDs.
+
+Each input profile becomes one synthetic patient. Each simulated visit becomes one
+dated encounter with a templated note and queryable note sections. The default index
+date is December 1, 2025, matching the clinical-notes pipeline. Track months as calendar
+offsets from that date, or pass `--index-date YYYY-MM-DD` to use a different anchor.
+The first visit is outpatient and subsequent visits are follow-ups.
+
+The patient profile retains demographics, substance details, annual criterion responses,
+and the simulated trajectory. Each note reports only its own interval's endorsed,
+non-endorsed, and unassessed criteria. The export contains simulated charts. Diagnosis,
+severity, and Park benchmark answer labels are left unset.
+
 ## Running Evaluations
 
 Models are accessed via OpenRouter; set `OPENROUTER_API_KEY`. The registry entries named `kimi-2.5*` and
