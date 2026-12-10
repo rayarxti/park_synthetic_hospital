@@ -29,7 +29,7 @@ class VllmVisitNotes:
         memory = float(os.getenv("VLLM_GPU_MEMORY_UTILIZATION", "0.75"))
         max_tokens = int(os.getenv("VLLM_MAX_TOKENS", "1024"))
         context = int(os.getenv("VLLM_MAX_MODEL_LEN", "8192"))
-        max_sequences = int(os.getenv("VLLM_MAX_NUM_SEQS", "128"))
+        max_sequences = int(os.getenv("VLLM_MAX_NUM_SEQS", "32"))
         if not 0 < memory <= 1 or not 0 < max_tokens < context or max_sequences < 1:
             raise ValueError("Invalid vLLM memory fraction, token budget, context length, or sequence limit.")
 
